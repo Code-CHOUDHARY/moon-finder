@@ -46,11 +46,11 @@ npm run preview        # builds for http://localhost:8080 and serves dist/
 
 ## What Google is asked to index
 
-The build makes ~5,300 pages, but most are look-alike template pages, and Google crawls those slowly on a new site. So `build.js` keeps the sitemap to the strongest ~1,300 pages; the switches are at the top of its "What Google is asked to index" block:
+The build makes ~5,300 pages, but many are look-alike template pages, and Google crawls those slowly on a new site. So `build.js` keeps the sitemap to the pages that matter (~2,900); the switches are at the top of its "What Google is asked to index" block:
 
-- **In the sitemap:** festival pages, moonrise and sunrise pages for the 100 main cities, all-India and regional calendars, today pages, guides.
-- **Indexable, not in the sitemap:** festival × city pages (`SITEMAP_FEST_CITY`).
-- **`noindex`** (still on the site and linked): district moonrise pages (`INDEX_DISTRICTS`), state month calendars (`INDEX_STATE_MONTHS`), lunar-eclipse city pages (`NOINDEX_FEST_CITY`).
+- **In the sitemap:** festival pages, festival × city pages (they earn most search clicks; `SITEMAP_FEST_CITY`), moonrise and sunrise pages for the 100 main cities, all-India and regional calendars, today pages, guides.
+- **Indexable, not in the sitemap:** district moonrise pages (`INDEX_DISTRICTS`, `SITEMAP_DISTRICTS`).
+- **`noindex`** (still on the site and linked): state month calendars (`INDEX_STATE_MONTHS`), lunar-eclipse city pages (`NOINDEX_FEST_CITY`).
 - `<lastmod>` is only given to pages whose content changes daily (today pages, city moonrise/sunrise).
 - URLs that roll off (past state months, last year's calendars) become small redirect pages instead of 404s.
 

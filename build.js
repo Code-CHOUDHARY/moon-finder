@@ -49,9 +49,10 @@ fs.rmSync(OUT, { recursive: true, force: true });
 //   daily: true   → the content really changes every day, so the sitemap gives it today's <lastmod>.
 //                   Other pages get no <lastmod>: the site rebuilds daily, and a date that always says "today" teaches Google to ignore it.
 const NOINDEX_FEST_CITY = new Set(['chandra-grahan']); // an eclipse is one event everywhere; its city pages differ only by local times
-const INDEX_DISTRICTS = false;      // moonrise pages for the ~700 districts (the 100 main cities are always indexed)
+const INDEX_DISTRICTS = true;       // moonrise pages for the ~700 districts (some get search clicks, so keep them indexable)
+const SITEMAP_DISTRICTS = false;    // …but don't list them in the sitemap (the 100 main cities are listed)
 const INDEX_STATE_MONTHS = false;   // /moon-calendar/<state>/<year>/<month>/ (thin: the national calendar at the state capital's times)
-const SITEMAP_FEST_CITY = false;    // festival × city pages: indexable, but not listed in the sitemap
+const SITEMAP_FEST_CITY = true;     // festival × city pages: the pages that earn most search clicks, so they stay in the sitemap
 
 const urls = [];
 const pageFile = rel => path.join(OUT, rel.endsWith('/') ? rel + 'index.html' : rel);
@@ -95,7 +96,7 @@ for (const lang of ['en', 'hi']) {
     if (P.hasCityPages(f) && P.nextOcc(f)) for (const c of CITIES.filter(c => P.fcOk(f, c))) write(P.fcpath(f, c), P.festCityPage(f, c, lang), { lang, index: !NOINDEX_FEST_CITY.has(f.slug), sitemap: SITEMAP_FEST_CITY });
     if (f.type === 'series') for (const y of [String(y0), String(y0 + 1)]) write(`/calendar/${f.slug}-${y}/`, P.seriesYearPage(f, y, lang), { lang });
   }
-  for (const c of CITIES) write(P.cpath(c), P.cityPage(c, lang), { lang, daily: true, index: !!c.top || INDEX_DISTRICTS });
+  for (const c of CITIES) write(P.cpath(c), P.cityPage(c, lang), { lang, daily: true, index: !!c.top || INDEX_DISTRICTS, sitemap: !!c.top || SITEMAP_DISTRICTS });
   for (const [y, m] of monthList) write(P.monthPath(y, m), P.monthPage(y, m, lang), { lang });
   for (const st of P.states()) for (const [y, m] of P.stateMonths()) write(P.stateMonthPath(st, y, m), P.monthPage(y, m, lang, st), { lang, index: INDEX_STATE_MONTHS });
   // The moon itself, and the calendars of each language/state
