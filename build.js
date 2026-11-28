@@ -40,13 +40,40 @@ U.setConfig(config);
 
 const OUT = path.join(__dirname, 'dist');
 fs.rmSync(OUT, { recursive: true, force: true });
+// ---------- What Google is asked to index ----------
+// The site makes thousands of pages from the same templates, and Google crawls a new site's look-alike pages slowly.
+// So the sitemap lists only the strongest pages, and the thinnest groups get <meta name="robots" content="noindex">
+// (they stay on the site for visitors and are still linked; Google just isn't asked to index them).
+//   index: false  → noindex, and left out of the sitemap
+//   sitemap: false → indexable, but left out of the sitemap (Google can still find it through links)
+//   daily: true   → the content really changes every day, so the sitemap gives it today's <lastmod>.
+//                   Other pages get no <lastmod>: the site rebuilds daily, and a date that always says "today" teaches Google to ignore it.
+const NOINDEX_FEST_CITY = new Set(['chandra-grahan']); // an eclipse is one event everywhere; its city pages differ only by local times
+const INDEX_DISTRICTS = false;      // moonrise pages for the ~700 districts (the 100 main cities are always indexed)
+const INDEX_STATE_MONTHS = false;   // /moon-calendar/<state>/<year>/<month>/ (thin: the national calendar at the state capital's times)
+const SITEMAP_FEST_CITY = false;    // festival × city pages: indexable, but not listed in the sitemap
+
 const urls = [];
-function write(p, html, { lang = 'en', index = true } = {}) {
+const pageFile = rel => path.join(OUT, rel.endsWith('/') ? rel + 'index.html' : rel);
+function write(p, html, { lang = 'en', index = true, sitemap = true, daily = false } = {}) {
   const rel = (lang === 'hi' ? '/hi' : '') + p;
-  const file = path.join(OUT, rel.endsWith('/') ? rel + 'index.html' : rel);
+  const file = pageFile(rel);
+  if (!index && !/<meta name="robots"/.test(html)) html = html.replace('<head>', '<head>\n<meta name="robots" content="noindex, follow">');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, html);
-  if (index) urls.push(config.origin + config.base + rel);
+  if (index && sitemap) urls.push({ loc: config.origin + config.base + rel, daily });
+}
+// A URL that used to exist (an old month, last year's calendar) gets a small page that sends people and Google on to its
+// replacement, instead of a 404. GitHub Pages has no server redirects, so this is a canonical + meta refresh + script.
+let redirects = 0;
+function redirect(p, to, lang = 'en') {
+  const pre = lang === 'hi' ? '/hi' : '';
+  const file = pageFile(pre + p);
+  if (fs.existsSync(file)) return; // a real page always wins
+  const target = config.origin + config.base + pre + to;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><title>Moved</title><meta name="robots" content="noindex, follow"><link rel="canonical" href="${target}"><meta http-equiv="refresh" content="0; url=${target}"><script>location.replace(${JSON.stringify(target)})</script></head><body><p><a href="${target}">${lang === 'hi' ? 'यह पेज यहाँ चला गया है' : 'This page has moved here'}</a></p></body></html>\n`);
+  redirects++;
 }
 
 // ---------- Data ----------
@@ -59,24 +86,24 @@ console.log(`Data ready in ${Date.now() - t0} ms (today ${today})`);
 
 // ---------- Pages ----------
 for (const lang of ['en', 'hi']) {
-  write('/', P.home(lang), { lang });
+  write('/', P.home(lang), { lang, daily: true });
   write('/festivals/', P.festivalsIndex(lang), { lang });
   write('/moonrise/', P.citiesIndex(lang), { lang });
   write('/calendar/', P.calendarIndex(lang), { lang });
   for (const f of FESTIVALS) {
     write(P.fpath(f), P.festivalPage(f, lang), { lang });
-    if (P.hasCityPages(f) && P.nextOcc(f)) for (const c of CITIES.filter(c => P.fcOk(f, c))) write(P.fcpath(f, c), P.festCityPage(f, c, lang), { lang });
+    if (P.hasCityPages(f) && P.nextOcc(f)) for (const c of CITIES.filter(c => P.fcOk(f, c))) write(P.fcpath(f, c), P.festCityPage(f, c, lang), { lang, index: !NOINDEX_FEST_CITY.has(f.slug), sitemap: SITEMAP_FEST_CITY });
     if (f.type === 'series') for (const y of [String(y0), String(y0 + 1)]) write(`/calendar/${f.slug}-${y}/`, P.seriesYearPage(f, y, lang), { lang });
   }
-  for (const c of CITIES) write(P.cpath(c), P.cityPage(c, lang), { lang });
+  for (const c of CITIES) write(P.cpath(c), P.cityPage(c, lang), { lang, daily: true, index: !!c.top || INDEX_DISTRICTS });
   for (const [y, m] of monthList) write(P.monthPath(y, m), P.monthPage(y, m, lang), { lang });
-  for (const st of P.states()) for (const [y, m] of P.stateMonths()) write(P.stateMonthPath(st, y, m), P.monthPage(y, m, lang, st), { lang });
+  for (const st of P.states()) for (const [y, m] of P.stateMonths()) write(P.stateMonthPath(st, y, m), P.monthPage(y, m, lang, st), { lang, index: INDEX_STATE_MONTHS });
   // The moon itself, and the calendars of each language/state
-  write('/moon-today/', M.moonToday(lang), { lang });
-  write('/sun-today/', M.sunToday(lang), { lang });
+  write('/moon-today/', M.moonToday(lang), { lang, daily: true });
+  write('/sun-today/', M.sunToday(lang), { lang, daily: true });
   // Districts' sunrise/sunset is on their moonrise page (7-day table), so sun pages are for the 100 cities only.
-  for (const c of CITIES.filter(c => c.top)) write(M.sunPath(c), M.sunToday(lang, c), { lang });
-  write('/tithi-today/', M.tithiToday(lang), { lang });
+  for (const c of CITIES.filter(c => c.top)) write(M.sunPath(c), M.sunToday(lang, c), { lang, daily: true });
+  write('/tithi-today/', M.tithiToday(lang), { lang, daily: true });
   write('/full-moon/', M.fullMoon(lang), { lang });
   write('/new-moon/', M.newMoon(lang), { lang });
   for (const cal of R.CALS) {
@@ -92,6 +119,24 @@ for (const [s, html] of ST.legalPages()) write(`/${s}/`, html);
 write('/moon-finder/', ST.finderPage());
 write('/solar-system/', ST.spacePage());
 write('/star-finder/', ST.starPage());
+
+// ---------- Redirects for URLs that have rolled off ----------
+// State calendars cover the next 12 months, and the other calendars cover this year and next, so every month (and every
+// 1 January) some URLs stop being built. Keep them working for links and for Google instead of turning into 404s.
+{
+  const prev = String(y0 - 1), cur = String(y0);
+  const win = P.stateMonths(), first = win[0];
+  const inWin = (y, m) => win.some(([a, b]) => a === y && b === m);
+  for (const lang of ['en', 'hi']) {
+    for (const st of P.states()) for (const y of [prev, cur]) for (let m = 0; m < 12; m++) if (!inWin(y, m)) redirect(P.stateMonthPath(st, y, m), P.stateMonthPath(st, ...first), lang);
+    for (let m = 0; m < 12; m++) redirect(P.monthPath(prev, m), P.monthPath(cur, m), lang);
+    for (const f of FESTIVALS) if (f.type === 'series') redirect(`/calendar/${f.slug}-${prev}/`, `/calendar/${f.slug}-${cur}/`, lang);
+    for (const cal of R.CALS) {
+      redirect(R.calYearPath(cal, prev), R.calYearPath(cal, cur), lang);
+      for (let m = 0; m < 12; m++) redirect(R.calMonthPath(cal, prev, m), R.calMonthPath(cal, cur, m), lang);
+    }
+  }
+}
 write('/404.html', ST.notFound(CITIES.map(c => c.slug)), { index: false });
 
 // ---------- Assets ----------
@@ -123,7 +168,7 @@ fs.copyFileSync(path.join(NM, 'astronomy-engine', 'astronomy.browser.min.js'), p
 // ---------- Site files ----------
 const root = config.origin + config.base;
 fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${root}/sitemap.xml\n`);
-fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${u.loc}</loc>${u.daily ? `<lastmod>${today}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`);
 if (config.adsClient) fs.writeFileSync(path.join(OUT, 'ads.txt'), `google.com, ${config.adsClient.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n`);
 if (!siteUrl.hostname.endsWith('github.io') && config.base === '') fs.writeFileSync(path.join(OUT, 'CNAME'), siteUrl.hostname + '\n');
 fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
@@ -134,4 +179,5 @@ fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
 fs.copyFileSync(path.join(__dirname, 'assets', 'favicon.ico'), path.join(OUT, 'favicon.ico'));
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 
-console.log(`Built ${urls.length} pages into dist/ in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+console.log(`Sitemap: ${urls.length} URLs; ${redirects} redirect pages for old URLs`);
+console.log(`Built into dist/ in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
